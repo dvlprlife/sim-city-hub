@@ -7,6 +7,11 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
 
 ## [Unreleased]
 
+- **The pixel citizens lot is crisp again.** It was drawn slightly blurred,
+  because resizing the canvas (which happens as soon as the view opens) quietly
+  switched image smoothing back on. The lot now keeps sharp pixel edges, like
+  the Buildings view, including after you resize the window.
+
 - **The pixel citizens lot's roof is now a real gabled roof.** The roof that
   lifts away as you arrive used to be a flat red rectangle. It's now built from
   the pack's own gable pieces at any building size: a peaked ridge, two sloping
