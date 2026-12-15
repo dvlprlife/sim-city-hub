@@ -363,7 +363,10 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
         C.width = C.clientWidth; C.height = C.clientHeight; clampCam();
       }
       if (ready) revealPan();
-      X.setTransform(1, 0, 0, 1, 0, 0);
+      // Resizing the canvas (above, and in home() and the ResizeObserver) resets
+      // the context's state, smoothing included, so turn it off every frame or
+      // the whole lot draws bilinear-blurred.
+      X.setTransform(1, 0, 0, 1, 0, 0); X.imageSmoothingEnabled = false;
       X.clearRect(0, 0, C.width, C.height);
       X.fillStyle = '#0f1512'; X.fillRect(0, 0, C.width, C.height);
       X.save(); X.translate(cam.x, cam.y); X.scale(cam.z, cam.z);
