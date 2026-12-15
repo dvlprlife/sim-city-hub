@@ -198,13 +198,22 @@ into an offscreen canvas with the same `putTile()`.
   over and one row down. The ridge is the X-lattice `2194`, capped by `919` at
   the apex. Side eaves are `2268` with `988`/`2324` end caps, and the gable-end
   wall below the front eave is `2327` planks. The right half mirrors the left.
-- **Two geometry gotchas, both found by measuring alpha over the footprint (§8):**
+- **Three geometry gotchas.** The first two were found by measuring alpha over
+  the footprint (§8). The third passed that measurement and was caught in code
+  review.
   1. The apex needs **one extra row above the wall line**. Without it, the wall's
      corner tiles peek out above the back eave, just inside each flank.
   2. The side-eave art is a **narrow strip**, so the roof must overhang far
-     enough to keep the whole flank column *outside* the walls: one tile on an
-     odd-width building, 1½ on an even one. A half-tile overhang left a sliver of
-     wall showing.
+     enough to keep the whole flank column *outside* the walls: at least one tile
+     on an odd-width building and 1½ on an even one. A half-tile overhang left a
+     sliver of wall showing.
+  3. The eave must be **whole two-column steps, then the flank**, as on the hall.
+     That means the number of columns either side of the ridge must be **odd**.
+     An even count strands a lone half-step beside the flank, with the cap level
+     with its upper course. So the roof widens by a further tile each side when
+     it would otherwise be even: buildings 9 / 12 / 15 wide get roofs 11 / 15 /
+     19 wide. `pixelLot.test.js` asserts the step pattern directly, because
+     presence and symmetry checks cannot see this.
 - **`2264` has a transparent top.** It's where the ridge meets the front eave, so
   paint the ridge tile under it first, or a hole shows through.
 

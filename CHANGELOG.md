@@ -11,8 +11,10 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
   lifts away as you arrive used to be a flat red rectangle. It's now built from
   the pack's own gable pieces at any building size: a peaked ridge, two sloping
   sides, overhanging eaves, and a gable-end wall with the front door where the
-  path arrives. The view also opens centred on the building, so the peak is in
-  frame and no longer cut off by the top of the viewport.
+  path arrives. The view opens framed on the roof, with the peak in view (on
+  the biggest buildings the roof is taller than the view, so its bottom runs
+  off instead), then eases back to the usual framing as the roof lifts away.
+  Dragging or zooming during the reveal stops the ease.
 
 - **The citizens view now has two views, like the Buildings view does.** The
   default is a new **top-down view of the building's lot**, drawn in the same flat

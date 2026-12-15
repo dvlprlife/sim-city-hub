@@ -99,7 +99,7 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
 // the same layout for every piece used here. NOT every band matches: the orange
 // band's diagonal pieces differ, so this is deliberately not a colour parameter.
 // Ids are for the LEFT half; the right half is the same tile mirrored.
-const GABLE = {
+export const GABLE = {
   peak: 919,                 // beige ridge cap at the apex (colourless)
   ridge: 2194,               // light X-lattice strip down the ridge
   ridgeEnd: 2264,            // ridge meets the front eave (transparent top: needs ridge under it)
@@ -120,19 +120,27 @@ const GABLE = {
 // A front gable — the ridge runs front-to-back — sized to a building `bw` x `bh`
 // tiles. The eave diagonals fall one row per two columns (the kit's pitch), so
 // the apex rises `rise` rows above the wall line and the front eave leaves a
-// gable-end wall below it, where the door goes. The ridge needs an odd width and
-// the side-eave art is a narrow strip, so the roof overhangs the walls by enough
-// to keep that whole flank column OUTSIDE them: one tile each side on an odd
-// building, one and a half on an even one. (Half a tile left a sliver of wall
-// showing beside the strip.) The overhang is also what gives the roof eaves.
+// gable-end wall below it, where the door goes.
+//
+// Width rules, all three load-bearing:
+//  - the ridge is one column, so the width is odd;
+//  - the eave is built from WHOLE two-column steps with the flank after them (as
+//    on room1's hall), so the columns either side of the ridge (`half`) must be
+//    odd — an even `half` strands a lone half-step beside the flank;
+//  - the side-eave art is a narrow strip, so the flank column must sit wholly
+//    OUTSIDE the walls (a half-tile overhang left a sliver of wall showing).
+// So the roof overhangs at least one tile each side (1.5 on an even building),
+// widened by a further tile each side when that would leave `half` even: 9 → 11,
+// 12 → 15, 15 → 19. The overhang is also what gives the roof eaves.
 //
 // Returns tile cells in PAINT ORDER ({ tx, ty, id, mir }, relative to the roof's
 // own top-left), its size in tiles, and where that top-left sits relative to the
 // building's top-left (`dx` may be fractional — the half-tile overhang).
 export function gableRoof(bw, bh) {
-  const w = bw % 2 === 0 ? bw + 3 : bw + 2;
-  const half = (w - 1) / 2;                 // columns either side of the ridge
-  const steps = Math.floor((half - 1) / 2); // two-column eave steps, apex to flank
+  let w = bw % 2 === 0 ? bw + 3 : bw + 2;
+  if (((w - 1) / 2) % 2 === 0) w += 2;
+  const half = (w - 1) / 2;                 // columns either side of the ridge (odd)
+  const steps = (half - 1) / 2;             // whole two-column eave steps, apex to flank
   // Rows the roof rises above the wall line: the steps, plus one so the back
   // eave clears the top wall everywhere — otherwise the wall's corner tiles peek
   // out above the eave just inside each flank.
