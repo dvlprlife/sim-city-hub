@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPixelLot, gableRoof, gableDoor, GABLE } from './pixelLot.js';
+import { buildPixelLot, gableRoof, gableDoor, GABLE, TS, SOIL_H } from './pixelLot.js';
 
 // Every building size the lot layout can actually produce (widths 9 / 12 / 15),
 // plus a couple of taller ones.
@@ -96,6 +96,57 @@ describe('gableRoof', () => {
       for (const c of gableDoor(r, lot.building, lot.door)) expect(c.ty).toBe(r.h - 1);
       const [frame] = gableDoor(r, lot.building, lot.door);
       expect(Math.abs(frame.tx - half)).toBeLessThanOrEqual(0.5);
+    }
+  });
+});
+
+describe('the crop field', () => {
+  const COUNTS = Array.from({ length: 20 }, (_, n) => n);
+  const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const cell = (s) => ({ x0: s.x, x1: s.x + TS, y0: s.y, y1: s.y + SOIL_H });
+
+  it.each(COUNTS)('%i citizens: inside the fence, clear of the building, path and trees', (n) => {
+    const lot = buildPixelLot(n);
+    const fx = lot.fence.map((f) => f.tx), fy = lot.fence.map((f) => f.ty);
+    const inside = { x0: (Math.min(...fx) + 1) * TS, x1: Math.max(...fx) * TS, y0: (Math.min(...fy) + 1) * TS, y1: Math.max(...fy) * TS };
+    const b = lot.building;
+    const building = { x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h };
+    const path = { x0: lot.path.tx * TS, x1: (lot.path.tx + 1) * TS, y0: lot.path.ty0 * TS, y1: (lot.path.ty1 + 1) * TS };
+    // a tree sprite is ~2 tiles wide and ~2 tall, standing on its anchor
+    const trees = lot.trees.map((t) => ({ x0: t.x - TS, x1: t.x + TS, y0: t.y - 2 * TS, y1: t.y }));
+    expect(lot.farm.soil.length).toBeGreaterThan(0);
+    for (const s of lot.farm.soil) {
+      const c = cell(s);
+      expect(c.x0 >= inside.x0 && c.x1 <= inside.x1 && c.y0 >= inside.y0 && c.y1 <= inside.y1, `soil ${s.x},${s.y} inside fence`).toBe(true);
+      expect(overlaps(c, building), `soil ${s.x},${s.y} vs building`).toBe(false);
+      expect(overlaps(c, path), `soil ${s.x},${s.y} vs path`).toBe(false);
+      for (const t of trees) expect(overlaps(c, t), `soil ${s.x},${s.y} vs tree`).toBe(false);
+    }
+  });
+
+  it.each(COUNTS)('%i citizens: distinct spots, each facing a crop it can water', (n) => {
+    const { farm } = buildPixelLot(n);
+    // up to 16 everyone fits (the all-idle case); past that the overflow stays at a desk
+    expect(farm.spots.length).toBe(Math.min(n, 16));
+    expect(new Set(farm.spots.map((s) => `${s.x},${s.y}`)).size).toBe(farm.spots.length);
+    const cropAt = (x, y) => farm.crops.some((c) => c.x === x && c.y === y);
+    const soilAt = (x, y) => farm.soil.some((s) => s.x + TS / 2 === x && Math.abs(s.y + SOIL_H * 0.9 - y) < 1e-9);
+    for (const s of farm.spots) {
+      expect(soilAt(s.x, s.y), `spot ${s.x},${s.y} on soil`).toBe(true);
+      expect(cropAt(s.x, s.y), `spot ${s.x},${s.y} not on a crop`).toBe(false);
+      expect(cropAt(s.x + (s.flip ? -TS : TS), s.y), `spot ${s.x},${s.y} faces a crop`).toBe(true);
+    }
+  });
+
+  it('flanks the path just under the front wall, facing it', () => {
+    for (const n of [1, 2, 5]) {
+      const lot = buildPixelLot(n);
+      const pathX = lot.path.tx * TS + TS / 2;
+      expect(lot.farm.y0).toBe(lot.building.y + lot.building.h + TS / 2);
+      expect(lot.farm.soil.some((s) => s.x < pathX)).toBe(true);
+      expect(lot.farm.soil.some((s) => s.x > pathX)).toBe(true);
+      // everyone faces the path: left of it faces right (no flip), right of it faces left
+      for (const s of lot.farm.spots) expect(s.flip).toBe(s.x > pathX);
     }
   });
 });

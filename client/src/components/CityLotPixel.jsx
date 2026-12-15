@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { buildPixelLot, gableRoof, gableDoor, TS } from '../map/pixelLot.js';
+import { buildPixelLot, gableRoof, gableDoor, TS, SOIL_H } from '../map/pixelLot.js';
 
 // THEMED VIEW #2 (pixel-art) — one building's LOT from above, drawn on a <canvas>
 // from the Sunnyside spritesheets, the citizens-view counterpart to
 // CityBuildingsPixel. The building is ROOFLESS so you see the desks inside; a
 // gabled roof is painted on arrival and lifts away, the reveal a top-down game
-// does when you step indoors. Citizens with a live run stand at their desk (hammering);
-// idle ones walk a route around the yard.
+// does when you step indoors. Everyone is at work: citizens with a live run at
+// their desk inside (hammering), idle ones each at a fixed spot in the crop field
+// out front (watering). Where each one stands is decided in placeOf().
 //
 // Same prop contract as CityInterior (see CLAUDE.md): { cityId, people,
 // onSelectPerson } plus optional `city`, `selectedPersonId`, `personCounts`,
@@ -44,19 +45,28 @@ const manifest = {
   idle_base: `${BASE}/human/IDLE/base_idle_strip9.png`,
   idle_hair: `${BASE}/human/IDLE/shorthair_idle_strip9.png`,
   idle_tools: `${BASE}/human/IDLE/tools_idle_strip9.png`,
-  walk_base: `${BASE}/human/WALKING/base_walk_strip8.png`,
-  walk_hair: `${BASE}/human/WALKING/shorthair_walk_strip8.png`,
-  walk_tools: `${BASE}/human/WALKING/tools_walk_strip8.png`,
   ham_base: `${BASE}/human/HAMMERING/base_hamering_strip23.png`,
   ham_hair: `${BASE}/human/HAMMERING/shorthair_hamering_strip23.png`,
   ham_tools: `${BASE}/human/HAMMERING/tools_hamering_strip23.png`,
+  wat_base: `${BASE}/human/WATERING/base_watering_strip5.png`,
+  wat_hair: `${BASE}/human/WATERING/shorthair_watering_strip5.png`,
+  wat_tools: `${BASE}/human/WATERING/tools_watering_strip5.png`,
+  soil: `${BASE}/crops/soil_00.png`,
+  wheat: `${BASE}/crops/wheat_05.png`,
+  cabbage: `${BASE}/crops/cabbage_05.png`,
+  pumpkin: `${BASE}/crops/pumpkin_05.png`,
+  sunflower: `${BASE}/crops/sunflower_05.png`,
   tree1: `${BASE}/plants/spr_deco_tree_01_strip4.png`,
   tree2: `${BASE}/plants/spr_deco_tree_02_strip4.png`,
 };
 const CH = { w: 96, h: 64 };
-const STATE = { idle: 9, walk: 8, ham: 23 };
-// The character occupies only art rows 23..38 of its 64px frame — measured across
-// every walk frame — so the frame's top edge sits ~23 art px ABOVE the head. A
+const STATE = { idle: 9, ham: 23, wat: 5 };
+// citizen()'s `y` sits 63 world px BELOW the drawn feet (art row 38 of the frame,
+// lifted by its 4*S foot offset); add this to stand a sprite's feet on a point.
+const FEET = (CH.h - 39) * S - 4 * S;
+const CROP_ART = { wheat: [13, 13], cabbage: [12, 11], pumpkin: [12, 14], sunflower: [13, 16] };
+// The character occupies only art rows 23..38 of its 64px frame (measured in the
+// hammering and watering strips), so the frame's top edge sits ~23 art px ABOVE the head. A
 // name placed relative to the frame therefore floats well clear of the sprite;
 // these anchor it to the head instead.
 const HEAD_ART_Y = 23;                       // first opaque row in a human strip
@@ -172,23 +182,6 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       X.drawImage(img, frame * fw, 0, fw, fh, -dw / 2, -dh, dw, dh); X.restore();
     }
     const anim = (n, fps, t) => Math.floor(t * fps) % n;
-    function routePos(route, frac) {
-      let total = 0; const seg = [];
-      for (let i = 0; i < route.length; i += 1) {
-        const a = route[i], b = route[(i + 1) % route.length];
-        const L = Math.hypot(b.x - a.x, b.y - a.y); seg.push(L); total += L;
-      }
-      let d = (((frac % 1) + 1) % 1) * total;
-      for (let i = 0; i < route.length; i += 1) {
-        if (d <= seg[i] || i === route.length - 1) {
-          const a = route[i], b = route[(i + 1) % route.length];
-          const u = seg[i] ? d / seg[i] : 0;
-          return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, dx: b.x - a.x };
-        }
-        d -= seg[i];
-      }
-      return { x: route[0].x, y: route[0].y, dx: 1 };
-    }
     function roundRect(x, y, w, h, r) {
       X.beginPath(); X.moveTo(x + r, y);
       X.arcTo(x + w, y, x + w, y + h, r); X.arcTo(x + w, y + h, x, y + h, r);
@@ -206,7 +199,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
         X.fillStyle = running > 0 ? '#ff6b6b' : '#ffd166'; X.fillText(badge, cx + X.measureText(text).width / 2, topY + 10);
       } else { X.fillStyle = '#eaf3ea'; X.fillText(text, cx, topY + 10); }
     }
-    // `y` is the citizen's FEET. The name sits just above the HEAD — the frame is
+    // `y` is FEET px below the drawn feet (see FEET). The name sits just above the HEAD — the frame is
     // much taller than the art, so anchoring to the frame leaves it floating.
     function citizen(state, t, x, y, flip, fps, name, counts) {
       const f = anim(STATE[state], fps, t);
@@ -285,6 +278,17 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       drawPiece(piece.rug, b.x + b.w / 2 - TS * 1.5, b.y + b.h - TS * 4, TS * 3, TS * 3);
       for (const s of layout.shelves) drawPiece(piece.shelf, s.x, s.y, TS, TS);
     }
+    function drawSoil() {
+      for (const s of layout.farm.soil) X.drawImage(IMG.soil, s.x, s.y, TS, SOIL_H);
+    }
+    // Who stands where. A live run puts a citizen at their desk; otherwise they
+    // work their spot in the field. A roster too big for the field keeps the
+    // overflow at their desks, idling.
+    function placeOf(p, i, isRunning) {
+      if (isRunning) return { where: 'desk', state: 'ham' };
+      const spot = layout.farm.spots[i];
+      return spot ? { where: 'field', state: 'wat', spot } : { where: 'desk', state: 'idle' };
+    }
     function drawRoof(alpha, lift) {
       if (!roof) return;
       const b = layout.building, { shape, cv } = roof;
@@ -304,14 +308,19 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       }
       drawBuilding();
 
-      // desks + whoever is at them
+      // desks + whoever is working at them
       const running = (p) => (counts[p.id]?.running || 0) > 0;
+      const places = list.map((p, i) => placeOf(p, i, running(p)));
       layout.desks.forEach((d, i) => {
         const p = list[i]; if (!p) return;
         // desk is 2x2 tiles, with its chair tucked in below-left
         drawPiece(piece.desk, d.x, d.y, TS * 2, TS * 2);
         drawPiece(piece.chair, d.x + TS * 0.5, d.y + TS * 2, TS, TS);
-        if (running(p)) citizen('ham', t + i * 0.37, d.x + TS, d.y + TS * 2.9, true, 14, p.name, counts[p.id]);
+        const at = places[i];
+        if (at.where === 'desk') {
+          const fps = at.state === 'ham' ? 14 : 8;
+          citizen(at.state, t + i * 0.37, d.x + TS, d.y + TS * 2.9, true, fps, p.name, counts[p.id]);
+        }
         if (p.id === sel) {
           X.save(); X.strokeStyle = '#43c6ff'; X.lineWidth = 3;
           X.strokeRect(d.x - 4, d.y - 4, TS + 8, TS + 8); X.restore();
@@ -327,17 +336,28 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
         label('Add citizen', a.x + TS / 2, a.y + TS + 8);
       }
 
-      // idle citizens strolling the yard
-      const idle = list.filter((p) => !running(p));
-      idle.forEach((p, i) => {
-        const pos = routePos(layout.route, (t / 46) + i / Math.max(1, idle.length));
-        citizen('walk', t + i * 0.5, pos.x, pos.y, pos.dx < 0, 9, p.name, counts[p.id]);
+      // the crop field and the citizens working it, back to front so a lower row
+      // stands in front of the one above
+      drawSoil();
+      const field = [
+        ...layout.farm.crops.map((c) => ({ y: c.y, crop: c })),
+        ...list.flatMap((p, i) => (places[i].where === 'field' ? [{ y: places[i].spot.y, p, i }] : [])),
+      ].sort((a, b) => a.y - b.y);
+      for (const f of field) {
+        if (f.crop) {
+          const [w, h] = CROP_ART[f.crop.kind];
+          drawFrame(IMG[f.crop.kind], w, h, 0, f.crop.x, f.crop.y, S, false);
+          continue;
+        }
+        const { p, i } = f, s = places[i].spot;
         if (p.id === sel) {
           X.save(); X.strokeStyle = '#43c6ff'; X.lineWidth = 3;
-          X.beginPath(); X.ellipse(pos.x, pos.y - 6, 26, 12, 0, 0, Math.PI * 2); X.stroke(); X.restore();
+          X.beginPath(); X.ellipse(s.x, s.y, 26, 12, 0, 0, Math.PI * 2); X.stroke(); X.restore();
         }
-        hitRects.push({ id: p.id, x: pos.x - 30, y: pos.y - 84, w: 60, h: 92, live: true });
-      });
+        // staggered phase so the field doesn't water in unison
+        citizen('wat', t + i * 0.53, s.x, s.y + FEET, s.flip, 6, p.name, counts[p.id]);
+        hitRects.push({ id: p.id, x: s.x - 30, y: s.y - 66, w: 60, h: 78, live: true });
+      }
 
       // the roof, painted over everything then lifted away
       if (roofT < 1.9) {
@@ -347,11 +367,17 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
 
       window.__lotReady = true;
       window.__lotRoof = roofT;
-      // debug hook for the headless verifier (walker positions must stay on-world)
-      window.__lotWalkers = idle.map((p, i) => {
-        const q = routePos(layout.route, (t / 46) + i / Math.max(1, idle.length));
-        return { id: p.id, x: Math.round(q.x), y: Math.round(q.y) };
+      // debug hook for the headless verifier: where each citizen is, in world px
+      // (feet), plus the camera to turn that into a screen point for a real click
+      // The roster prop updates a beat before the layout rebuilds (that waits for
+      // an effect), so a just-added citizen can briefly have no desk: skip them
+      // rather than throw, which would end the animation loop for good.
+      window.__lotPlaces = list.flatMap((p, i) => {
+        const at = places[i], d = layout.desks[i];
+        const pt = at.where === 'field' ? at.spot : d && { x: d.x + TS, y: d.y + TS * 2.9 - FEET };
+        return pt ? [{ id: p.id, where: at.where, state: at.state, x: Math.round(pt.x), y: Math.round(pt.y) }] : [];
       });
+      window.__lotCam = { ...cam };
     }
 
     function loop(now) {
@@ -455,8 +481,9 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     <div className="citylot-pixel">
       <h2 className="view-title">{city?.name || cityId} — Citizens</h2>
       <p className="view-sub">
-        Click an agent to chat, or the empty desk to add one · idle agents walk the
-        grounds · drag to pan · scroll to zoom · pixel-art preview.
+        Click an agent to chat, or the empty desk to add one · agents on a run work
+        at their desks, the rest tend the field · drag to pan · scroll to zoom ·
+        pixel-art preview.
       </p>
       {/* Reuses the pixel Buildings view's stage + canvas styling so both
           pixel views size, scale and night-tint identically. */}
