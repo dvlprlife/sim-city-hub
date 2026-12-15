@@ -403,7 +403,8 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       window.__lotReady = true;
       window.__lotRoof = roofT;
       // debug hook for the headless verifier: where each citizen is, in world px
-      // (feet), plus the camera to turn that into a screen point for a real click
+      // (their feet, or a sitter's seat line), plus the camera to turn that into a
+      // screen point for a real click.
       // The roster prop updates a beat before the layout rebuilds (that waits for
       // an effect), so a just-added citizen can briefly have no desk: skip them
       // rather than throw, which would end the animation loop for good.

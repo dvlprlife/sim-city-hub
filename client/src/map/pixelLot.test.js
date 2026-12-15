@@ -169,6 +169,20 @@ describe('idle jobs', () => {
     if (n >= 2) expect(new Set(jobs.map((j) => j.kind)).size).toBeGreaterThan(1);
   });
 
+  it('sends farmers past the field and housekeepers past the chore spots to their chairs', () => {
+    const n = 52;                               // 18 farmers for 16 spots, 17 housekeepers for 4
+    const { jobs, desks, farm, chores } = buildPixelLot(n);
+    expect(farm.spots.length).toBe(16);
+    const farmers = jobs.filter((_, i) => i % 3 === 0);
+    const keepers = jobs.filter((_, i) => i % 3 === 2);
+    expect(farmers.filter((j) => j.kind === 'farm').length).toBe(16);
+    expect(keepers.filter((j) => j.kind === 'house').length).toBe(chores.length);
+    jobs.forEach((j, i) => {
+      if (j.kind === 'sit') expect(j.x).toBe(desks[i].x + TS);
+    });
+    expect(new Set(jobs.map((j) => `${j.x},${j.y}`)).size).toBe(n);
+  });
+
   it.each(COUNTS)('%i citizens: sitters on their own chair, housekeepers on open floor', (n) => {
     const { jobs, desks, building: b, shelves } = buildPixelLot(n);
     const deskBoxes = desks.map((d) => ({ x0: d.x, x1: d.x + 2 * TS, y0: d.y, y1: d.y + 3 * TS })); // desk + chair
@@ -189,10 +203,11 @@ describe('idle jobs', () => {
         expect(j.x + TS / 2).toBeLessThanOrEqual(b.inX + b.inW);
         expect(j.y).toBeGreaterThan(shelves[0].y + TS);
         expect(j.y).toBeLessThanOrEqual(b.inY + 2 * TS);
-        // the body (about a tile, standing on y) clears every desk
-        const body = { x0: j.x - TS / 2, x1: j.x + TS / 2, y0: j.y - TS, y1: j.y };
+        // in an aisle: the body (about a tile wide) never lines up over a desk
+        // column, so it stays clear of the desks whichever row they're in
+        const body = { x0: j.x - TS / 2, x1: j.x + TS / 2 };
         for (const d of deskBoxes) {
-          expect(body.x0 < d.x1 && d.x0 < body.x1 && body.y0 < d.y1 && d.y0 < body.y1, `housekeeper ${i} vs desk`).toBe(false);
+          expect(body.x0 < d.x1 && d.x0 < body.x1, `housekeeper ${i} over a desk column`).toBe(false);
         }
       }
     });

@@ -125,12 +125,13 @@ function assignJobs(kinds, desks, farmSpots, chores) {
   return kinds.map((kind, i) => {
     if (kind === 'farm' && f < farmSpots.length) return { kind, ...farmSpots[f++] };
     if (kind === 'house' && h < chores.length) return { kind, ...chores[h++] };
-    // the chair is tucked in below the desk's left half (see the renderer)
+    // the chair is tucked in below the desk, centred on it (see the renderer)
     return { kind: 'sit', x: desks[i].x + TS, y: desks[i].y + TS * 2.55 };
   });
 }
 
-// The crop field in the front yard, where citizens with no live run work. It sits
+// The crop field in the front yard, where the idle citizens whose job is farming
+// work. It sits
 // just under the front wall, flanking the path: the side yards and the yard's
 // lower half run off-screen first. Up to 7 citizens the resting view shows the
 // whole field. From 8 the building alone is nearly as tall as the view, so the

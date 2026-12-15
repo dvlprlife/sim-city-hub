@@ -10,7 +10,9 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
 - **Idle citizens in the pixel citizens lot now do different things.** Before,
   every idle citizen farmed. Now they take turns by roster position: one farms
   the field, the next sits at their desk, the next scrubs the floor in front of
-  the bookshelves, and so on. Each citizen keeps their activity and spot.
+  the bookshelves, and so on. Each citizen keeps their activity and spot. There
+  is one scrubbing spot per column of desks (up to 4), and the field holds 16;
+  anyone past those sits at their desk instead.
   Citizens on a run still work at their desk. Housework uses a sprite the
   setup script didn't copy before: if you set up the art pack earlier, re-run
   `node scripts/extract-sunnyside-room.cjs <path-to-pack>`. Until then, those
@@ -42,9 +44,10 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
   default is a new **top-down view of the building's lot**, drawn in the same flat
   style as the 2D town: the building sits in a fenced grassy lot with a driveway
   out to the road, trees and street lamps, and it's **roofless so you can see the
-  desks inside** — the roof lifts away as you arrive. Idle agents **farm, sit or
-  do housework**, and take their desk only while a run is in flight. The **`◰ pixel` toggle** switches back to the original isometric
-  office floor, which is unchanged.
+  desks inside** — the roof lifts away as you arrive. Idle agents **farm, sit at
+  their desk or do housework**; an agent on a run works at their desk. The
+  **`◰ pixel` toggle** switches back to the original isometric office floor,
+  which is unchanged.
 
 - **Optional pixel-art Buildings view.** Inside a city you can now flip the
   Buildings view between the isometric scene and a top-down **pixel-art town**
