@@ -113,7 +113,8 @@ const GABLE = {
   edge: 2268,                // side eave, running down the roof's flank
   edgeEnd: 2324,             // side eave meets the front eave
   wall: 2327,                // gable-end wall planks under the front eave
-  doorFrame: 848, door: 1767, doorPost: 1423,
+  doorFrame: 2384,           // the hall's 848 frame, red band (848 carries a cyan lintel)
+  door: 1767, doorPost: 1423, // the door + its posts are not banded; used as the hall has them
 };
 
 // A front gable — the ridge runs front-to-back — sized to a building `bw` x `bh`

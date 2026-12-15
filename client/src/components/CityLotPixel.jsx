@@ -102,19 +102,38 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     // ~620px of vertical world fills the viewport (capped at 1.4), so a citizen and
     // a tile are the same size in both, and switching views doesn't jump scale.
     // Fitting the whole lot on screen instead would shrink everything.
-    // Vertically it centres on the building WITH its gabled roof, not on the lot:
-    // the lot's centre sits low (the driveway), which put the roof's apex above
-    // the top of the viewport during the reveal.
+    //
+    // Vertically, the resting view centres on the LOT, which shows the building with
+    // its door and path below. The gabled roof rises above the building, so at that
+    // framing its apex sits above the viewport. So the opening shot starts centred on
+    // the building plus its roof, then eases down to the resting view while the roof
+    // lifts away (see revealPan). It never fights the user: any drag or zoom ends it.
+    const pan = { from: 0, to: 0, active: false };
     function home() {
-      // The canvas may not have been sized yet (ResizeObserver fires async); a
-      // zoom computed from its default 300x150 leaves the view zoomed far out.
+      // Read the canvas's real size first: the ResizeObserver fires async, and a
+      // zoom computed from the default 300x150 opens the view zoomed far out.
       C.width = C.clientWidth || C.width; C.height = C.clientHeight || C.height;
       const b = layout.building;
       const top = b.y - gableRoof(b.tw, b.th).rise * TS;
       cam.z = clamp(C.height / 620, minZoom(), 1.4);
       cam.x = C.width / 2 - (layout.worldW / 2) * cam.z;
+      cam.y = C.height / 2 - (layout.worldH / 2) * cam.z;
+      clampCam();
+      pan.to = cam.y;
       cam.y = C.height / 2 - ((top + b.y + b.h) / 2) * cam.z;
       clampCam();
+      pan.from = cam.y;
+      pan.active = true;
+    }
+    // Ease from the roof-framed opening shot to the resting view, in step with the
+    // roof's lift (0.5s..1.9s).
+    function revealPan() {
+      if (!pan.active) return;
+      const k = clamp((roofT - 0.5) / 1.4, 0, 1);
+      const e = k * k * (3 - 2 * k);
+      cam.y = pan.from + (pan.to - pan.from) * e;
+      clampCam();
+      if (k >= 1) pan.active = false;
     }
 
     // ---- tile / sprite helpers ----
@@ -337,6 +356,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       if (C.width !== C.clientWidth || C.height !== C.clientHeight) {
         C.width = C.clientWidth; C.height = C.clientHeight; clampCam();
       }
+      if (ready) revealPan();
       X.setTransform(1, 0, 0, 1, 0, 0);
       X.clearRect(0, 0, C.width, C.height);
       X.fillStyle = '#0f1512'; X.fillRect(0, 0, C.width, C.height);
@@ -356,7 +376,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     const onMove = (e) => {
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (Math.hypot(dx, dy) > DRAG_SLOP) drag.moved = true;
+      if (Math.hypot(dx, dy) > DRAG_SLOP) { drag.moved = true; pan.active = false; }
       if (drag.moved) { cam.x = drag.cx + dx; cam.y = drag.cy + dy; clampCam(); }
     };
     const onUp = (e) => {
@@ -372,6 +392,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     };
     const onWheel = (e) => {
       e.preventDefault();
+      pan.active = false;
       const r = C.getBoundingClientRect();
       const mx = e.clientX - r.left, my = e.clientY - r.top;
       const wx = (mx - cam.x) / cam.z, wy = (my - cam.y) / cam.z;
