@@ -5,13 +5,28 @@
 // camera. Theme-confined: holds positions, not art.
 
 export const TS = 48;              // one tile in world px (16px art at scale 3)
-// A citizen sprite is 64px of art drawn at scale 3 = 192 world px tall, rising
-// from its feet. The stroll route runs 2 tiles outside the walls, so the yard
-// needs more than 4 tiles above the building or walkers on the top edge are
-// clipped off the top of the world.
+// The yard also holds the crop field (in front of the building) and the gabled
+// roof's rise (above it). Changing it moves the lot's framing, which the
+// Buildings view is matched to, so leave it be.
 const YARD = 7;                    // tiles of yard on each side of the building
 const DRIVE = 4;                   // tiles of driveway below the lot
 const PITCH = 3;                   // tiles between desks (desk + aisle)
+
+// The crop field: one plot either side of the front path, in soil cells of the
+// pack's soil_00 (16x12 art → TS x SOIL_H world px). Crops grow on a checkerboard;
+// a citizen works the empty cell beside a crop, facing it, with the watering can
+// over the crop (the can reaches about one tile in front of the body).
+export const SOIL_H = 36;
+const CROPS = ['wheat', 'cabbage', 'pumpkin', 'sunflower'];
+const FIELD_ROWS_MAX = 4;          // working rows (2..4); 2 * 4 - 1 soil rows fit the front yard
+// A plot's working rows alternate which cells hold a worker (columns 1, 5, 9… then
+// 3, 7, 11… counted out from the path), so neighbours sit 4 columns apart in a row
+// and 2 columns apart between rows, clear of each other's name labels.
+const workCols = (j, width) => {
+  const cols = [];
+  for (let u = j % 2 ? 3 : 1; u < width; u += 4) cols.push(u);
+  return cols;
+};
 
 // Desks sit on a grid inside the building; the LAST cell is the "add citizen"
 // lot, so an empty building still has somewhere to click.
@@ -70,7 +85,7 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
     fence.push({ tx: fx1, ty: y, dir: 'v' });
   }
 
-  // Trees on the grass, clear of the building, the path and the stroll route.
+  // Trees on the grass, clear of the building, the path and the crop field.
   const trees = [];
   const treeCells = [
     [fx0 + 1, fy0 + 1], [fx1 - 1, fy0 + 1], [fx0 + 1, fy1 - 2], [fx1 - 1, fy1 - 2],
@@ -81,16 +96,69 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
     trees.push({ x: tx * TS + TS / 2, y: ty * TS + TS, kind: (tx + ty) % 2 ? 'tree1' : 'tree2' });
   }
 
-  // The stroll route: a closed rectangle in the grass around the building, set
-  // between the walls and the fence so nobody clips either.
-  const m = 2;
-  const rx0 = (bx - m) * TS, ry0 = (by - m) * TS;
-  const rx1 = (bx + bW + m) * TS, ry1 = (by + bH + m) * TS;
-  const route = [
-    { x: rx0, y: ry0 }, { x: rx1, y: ry0 }, { x: rx1, y: ry1 }, { x: rx0, y: ry1 },
-  ];
+  const farm = buildFarm({ count: items, doorTx, frontTy: by + bH, fx0, fx1 });
 
-  return { worldW, worldH, lotW, lotH, building, desks, addDesk, shelves, door, path, fence, trees, route };
+  return { worldW, worldH, lotW, lotH, building, desks, addDesk, shelves, door, path, fence, trees, farm };
+}
+
+// The crop field in the front yard, where citizens with no live run work. It sits
+// just under the front wall, flanking the path, because that is the part of the
+// yard the resting view always shows (the side yards and the yard's lower half
+// run off-screen on the bigger buildings). Keyed off the door, not the building's
+// centre: on an even-width building the door is half a tile off-centre.
+//
+// `spots[i]` is roster index i's place in the field, fixed for the layout, so a
+// citizen always returns to the same spot. A roster bigger than the field can hold
+// leaves the overflow without a spot (the renderer keeps them at their desk).
+function buildFarm({ count, doorTx, frontTy, fx0, fx1 }) {
+  // Plot columns counted out from the path (u = 0 is nearest it). A grass column
+  // either side of the path, and the outer edge clears the corner trees.
+  const plots = [
+    { inner: doorTx - 2, width: doorTx - 2 - (fx0 + 3) + 1, dir: -1, flip: false },
+    { inner: doorTx + 2, width: fx1 - 3 - (doorTx + 2) + 1, dir: 1, flip: true },
+  ];
+  const capacity = (rows) => {
+    let n = 0;
+    for (let j = 0; j < rows; j += 1) for (const p of plots) n += workCols(j, p.width).length;
+    return n;
+  };
+  // At least two working rows (three soil rows), or a small roster gets a field
+  // one mound deep that reads as a border, not a field.
+  let rows = 2;
+  while (rows < FIELD_ROWS_MAX && capacity(rows) < count) rows += 1;
+
+  const top = frontTy * TS + TS / 2;        // half a tile of grass under the wall
+  const soilRows = rows * 2 - 1;            // working rows with a crop row between
+  const cellX = (p, u) => (p.inner + p.dir * u) * TS;
+  const cellY = (r) => top + r * SOIL_H;
+  const base = (r) => cellY(r) + SOIL_H * 0.9; // where a crop or a worker's feet stand
+
+  const soil = [], crops = [];
+  for (const p of plots) {
+    let k = 0;
+    for (let r = 0; r < soilRows; r += 1) for (let u = 0; u < p.width; u += 1) {
+      soil.push({ x: cellX(p, u), y: cellY(r) });
+      if ((r + u) % 2 === 0) crops.push({ x: cellX(p, u) + TS / 2, y: base(r), kind: CROPS[k++ % CROPS.length] });
+    }
+  }
+
+  // Fill working rows top first, nearest the path first, alternating sides, so
+  // the first citizens land in the most visible spots.
+  const order = [];
+  for (let j = 0; j < rows; j += 1) {
+    const [l, r] = plots.map((p) => workCols(j, p.width));
+    for (let m = 0; m < Math.max(l.length, r.length); m += 1) {
+      if (m < l.length) order.push({ p: plots[0], u: l[m], r: j * 2 });
+      if (m < r.length) order.push({ p: plots[1], u: r[m], r: j * 2 });
+    }
+  }
+  // The worker faces the crop on the path side of their cell (u - 1).
+  const spots = order.slice(0, count).map(({ p, u, r }) => ({ x: cellX(p, u) + TS / 2, y: base(r), flip: p.flip }));
+
+  return {
+    x0: Math.min(...soil.map((s) => s.x)), x1: Math.max(...soil.map((s) => s.x)) + TS,
+    y0: top, y1: top + soilRows * SOIL_H, soil, crops, spots,
+  };
 }
 
 // ---- the gabled roof ------------------------------------------------------

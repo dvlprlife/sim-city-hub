@@ -7,6 +7,13 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
 
 ## [Unreleased]
 
+- **Citizens in the pixel citizens lot now work instead of walking laps.** A
+  citizen on a run works at their desk inside the building, as before. The rest
+  used to walk circles around the building. Now each one has their own spot in a
+  crop field beside the front path, where they water the crops. When a run
+  starts or ends, the citizen moves between the field and their desk. Clicking a
+  citizen opens their chat wherever they are.
+
 - **The pixel citizens lot is crisp again.** It was drawn slightly blurred,
   because resizing the canvas (which happens as soon as the view opens) quietly
   switched image smoothing back on. The lot now keeps sharp pixel edges, like
@@ -25,9 +32,9 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
   default is a new **top-down view of the building's lot**, drawn in the same flat
   style as the 2D town: the building sits in a fenced grassy lot with a driveway
   out to the road, trees and street lamps, and it's **roofless so you can see the
-  desks inside** — the roof lifts away as you arrive. Idle agents **walk the
-  grounds** and take their desk only while a run is in flight; hovering one stops
-  them so they stay easy to click. The **`◰ pixel` toggle** switches back to the
+  desks inside** — the roof lifts away as you arrive. Idle agents **tend a crop
+  field out front** and take their desk only while a run is in flight. The
+  **`◰ pixel` toggle** switches back to the
   original isometric office floor, which is unchanged.
 
 - **Optional pixel-art Buildings view.** Inside a city you can now flip the
