@@ -7,6 +7,13 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
 
 ## [Unreleased]
 
+- **The pixel citizens lot's roof is now a real gabled roof.** The roof that
+  lifts away as you arrive used to be a flat red rectangle. It's now built from
+  the pack's own gable pieces at any building size: a peaked ridge, two sloping
+  sides, overhanging eaves, and a gable-end wall with the front door where the
+  path arrives. The view also opens centred on the building, so the peak is in
+  frame and no longer cut off by the top of the viewport.
+
 - **The citizens view now has two views, like the Buildings view does.** The
   default is a new **top-down view of the building's lot**, drawn in the same flat
   style as the 2D town: the building sits in a fenced grassy lot with a driveway

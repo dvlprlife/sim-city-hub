@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { buildPixelLot, TS } from '../map/pixelLot.js';
+import { buildPixelLot, gableRoof, gableDoor, TS } from '../map/pixelLot.js';
 
 // THEMED VIEW #2 (pixel-art) — one building's LOT from above, drawn on a <canvas>
 // from the Sunnyside spritesheets, the citizens-view counterpart to
-// CityBuildingsPixel. The building is ROOFLESS so you see the desks inside; the
-// roof is painted on arrival and lifts away, the reveal a top-down game does when
-// you step indoors. Citizens with a live run stand at their desk (hammering);
+// CityBuildingsPixel. The building is ROOFLESS so you see the desks inside; a
+// gabled roof is painted on arrival and lifts away, the reveal a top-down game
+// does when you step indoors. Citizens with a live run stand at their desk (hammering);
 // idle ones walk a route around the yard.
 //
 // Same prop contract as CityInterior (see CLAUDE.md): { cityId, people,
@@ -33,8 +33,6 @@ const DESK_DEF = [84, 15, 2, 2];        // a real table with legs — the desk
 const CHAIR_DEF = [76, 19, 1, 1];       // blue chair, paired with each desk
 const SHELF_DEF = [83, 16, 1, 1];       // bookshelf
 const RUG_DEF = [82, 17, 3, 3];         // big table + patterned red rug
-const ROOF_DEF = [31, 27, 1, 1];        // red roof fill (tile 2194 — real art!)
-const ROOF_TOP_DEF = [31, 26, 1, 1];    // its top-edge course
 const PATH_DEF = [41, 31, 4, 2];        // dirt path
 // ORDER MATTERS: `walls` must paint AFTER `building`, or the building layer's
 // floor planks cover the wall art and every wall harvests as plain floor — which
@@ -90,6 +88,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     let hitRects = [], addRect = null;
     let ready = false, raf = 0, start = null, drag = null, alive = true;
     let roofT = 0;                        // seconds since mount, drives the reveal
+    let roof = null;                      // { shape, cv } — the composed gable for this layout
 
     const fitZoom = () => Math.min(C.width / layout.worldW, C.height / layout.worldH);
     const minZoom = () => fitZoom() * 0.5;
@@ -103,10 +102,18 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     // ~620px of vertical world fills the viewport (capped at 1.4), so a citizen and
     // a tile are the same size in both, and switching views doesn't jump scale.
     // Fitting the whole lot on screen instead would shrink everything.
+    // Vertically it centres on the building WITH its gabled roof, not on the lot:
+    // the lot's centre sits low (the driveway), which put the roof's apex above
+    // the top of the viewport during the reveal.
     function home() {
+      // The canvas may not have been sized yet (ResizeObserver fires async); a
+      // zoom computed from its default 300x150 leaves the view zoomed far out.
+      C.width = C.clientWidth || C.width; C.height = C.clientHeight || C.height;
+      const b = layout.building;
+      const top = b.y - gableRoof(b.tw, b.th).rise * TS;
       cam.z = clamp(C.height / 620, minZoom(), 1.4);
       cam.x = C.width / 2 - (layout.worldW / 2) * cam.z;
-      cam.y = C.height / 2 - (layout.worldH / 2) * cam.z;
+      cam.y = C.height / 2 - ((top + b.y + b.h) / 2) * cam.z;
       clampCam();
     }
 
@@ -186,7 +193,24 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     // ---- scene ----
     function rebuild() {
       layout = buildPixelLot(propsRef.current.people.length);
+      composeRoof();
       if (ready) { computeHits(); clampCam(); }
+    }
+    // The gabled roof is tile cells from gableRoof() (see pixelLot.js), painted
+    // once per layout into an offscreen canvas at art scale; drawRoof() then only
+    // fades and lifts that one image.
+    function composeRoof() {
+      const ts = IMG.tileset;
+      if (!ts || !ts.complete || !ts.naturalWidth) { roof = null; return; }
+      const b = layout.building;
+      const shape = gableRoof(b.tw, b.th);
+      const T = 16, cv = document.createElement('canvas');
+      cv.width = shape.w * T; cv.height = shape.h * T;
+      const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+      for (const c of [...shape.cells, ...gableDoor(shape, b, layout.door)]) {
+        putTile(g, ts, 64, c.id | (c.mir ? 0x10000000 : 0), c.tx * T, c.ty * T, T);
+      }
+      roof = { shape, cv };
     }
     function computeHits() {
       const list = propsRef.current.people;
@@ -237,11 +261,10 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       for (const s of layout.shelves) drawPiece(piece.shelf, s.x, s.y, TS, TS);
     }
     function drawRoof(alpha, lift) {
-      const b = layout.building;
+      if (!roof) return;
+      const b = layout.building, { shape, cv } = roof;
       X.save(); X.globalAlpha = alpha;
-      for (let ty = 0; ty < b.th; ty += 1) for (let tx = 0; tx < b.tw; tx += 1) {
-        drawPiece(ty === 0 ? piece.roofTop : piece.roof, b.x + tx * TS, b.y + ty * TS - lift, TS, TS);
-      }
+      X.drawImage(cv, b.x + shape.dx * TS, b.y + shape.dy * TS - lift, shape.w * TS, shape.h * TS);
       X.restore();
     }
 
@@ -373,8 +396,6 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
         piece.chair = harvest(room, CHAIR_DEF);
         piece.shelf = harvest(room, SHELF_DEF);
         piece.rug = harvest(room, RUG_DEF);
-        piece.roof = harvest(room, ROOF_DEF);
-        piece.roofTop = harvest(room, ROOF_TOP_DEF);
         piece.path = harvest(room, [PATH_DEF[0], PATH_DEF[1], 1, 1]);
         rebuild(); computeHits(); ready = true; home();
         raf = requestAnimationFrame(loop);
