@@ -92,3 +92,105 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
 
   return { worldW, worldH, lotW, lotH, building, desks, addDesk, shelves, door, path, fence, trees, route };
 }
+
+// ---- the gabled roof ------------------------------------------------------
+// Tile ids of the Sunnyside front-gable kit, RED band. This is the kit room1's
+// big blue hall is built from (blue band); the red band sits 1536 ids later with
+// the same layout for every piece used here. NOT every band matches: the orange
+// band's diagonal pieces differ, so this is deliberately not a colour parameter.
+// Ids are for the LEFT half; the right half is the same tile mirrored.
+export const GABLE = {
+  peak: 919,                 // beige ridge cap at the apex (colourless)
+  ridge: 2194,               // light X-lattice strip down the ridge
+  ridgeEnd: 2264,            // ridge meets the front eave (transparent top: needs ridge under it)
+  ridgeFoot: 2320,           // vent under the front apex
+  topIn: [2454, 2518],       // back eave, the step's column nearer the ridge (upper, lower)
+  topOut: [2453, 2517],      //   ...and its outer column
+  fill: 2261,                // plain slope
+  frontIn: [2262, 2326],     // front eave, step column nearer the ridge (upper, lower)
+  frontOut: [2261, 2325],    //   ...and its outer column
+  edgeCap: 988,              // beige cap where the back eave meets the side (colourless)
+  edge: 2268,                // side eave, running down the roof's flank
+  edgeEnd: 2324,             // side eave meets the front eave
+  wall: 2327,                // gable-end wall planks under the front eave
+  doorFrame: 2384,           // the hall's 848 frame, red band (848 carries a cyan lintel)
+  door: 1767, doorPost: 1423, // the door + its posts are not banded; used as the hall has them
+};
+
+// A front gable — the ridge runs front-to-back — sized to a building `bw` x `bh`
+// tiles. The eave diagonals fall one row per two columns (the kit's pitch), so
+// the apex rises `rise` rows above the wall line and the front eave leaves a
+// gable-end wall below it, where the door goes.
+//
+// Width rules, all three load-bearing:
+//  - the ridge is one column, so the width is odd;
+//  - the eave is built from WHOLE two-column steps with the flank after them (as
+//    on room1's hall), so the columns either side of the ridge (`half`) must be
+//    odd — an even `half` strands a lone half-step beside the flank;
+//  - the side-eave art is a narrow strip, so the flank column must sit wholly
+//    OUTSIDE the walls (a half-tile overhang left a sliver of wall showing).
+// So the roof overhangs at least one tile each side (1.5 on an even building),
+// widened by a further tile each side when that would leave `half` even: 9 → 11,
+// 12 → 15, 15 → 19. The overhang is also what gives the roof eaves.
+//
+// Returns tile cells in PAINT ORDER ({ tx, ty, id, mir }, relative to the roof's
+// own top-left), its size in tiles, and where that top-left sits relative to the
+// building's top-left (`dx` may be fractional — the half-tile overhang).
+export function gableRoof(bw, bh) {
+  let w = bw % 2 === 0 ? bw + 3 : bw + 2;
+  if (((w - 1) / 2) % 2 === 0) w += 2;
+  const half = (w - 1) / 2;                 // columns either side of the ridge (odd)
+  const steps = (half - 1) / 2;             // whole two-column eave steps, apex to flank
+  // Rows the roof rises above the wall line: the steps, plus one so the back
+  // eave clears the top wall everywhere — otherwise the wall's corner tiles peek
+  // out above the eave just inside each flank.
+  const rise = steps + 1;
+  const h = bh + rise;
+  // Row where the front eave meets the ridge. Each step outward drops a row, so
+  // the outermost step lands its lower course on the bottom row.
+  const front = h - steps - 2;
+  const cells = [];
+  const put = (tx, ty, id, mir = false) => { if (ty >= 0 && ty < h) cells.push({ tx, ty, id, mir }); };
+
+  // the ridge column
+  put(half, 0, GABLE.peak);
+  for (let r = 1; r <= front; r += 1) put(half, r, GABLE.ridge);
+  put(half, front, GABLE.ridgeEnd);
+  put(half, front + 1, GABLE.ridgeFoot);
+  for (let r = front + 2; r < h; r += 1) put(half, r, GABLE.wall);
+
+  // the two slopes, built outward from the ridge
+  for (let d = 1; d <= half; d += 1) {
+    const k = Math.floor((d - 1) / 2);      // which two-column eave step
+    const inner = d % 2 === 1;
+    for (const [tx, mir] of [[half - d, false], [half + d, true]]) {
+      if (d === half) {                     // the flank: a side eave, capped both ends
+        put(tx, k, GABLE.edgeCap, !mir);
+        for (let r = k + 1; r < front + k + 1; r += 1) put(tx, r, GABLE.edge, !mir);
+        put(tx, front + k + 1, GABLE.edgeEnd, mir);
+        continue;
+      }
+      const [backU, backL] = inner ? GABLE.topIn : GABLE.topOut;
+      const [frontU, frontL] = inner ? GABLE.frontIn : GABLE.frontOut;
+      put(tx, k, backU, mir); put(tx, k + 1, backL, mir);
+      for (let r = k + 2; r < front + k; r += 1) put(tx, r, GABLE.fill, mir);
+      put(tx, front + k, frontU, mir); put(tx, front + k + 1, frontL, mir);
+      for (let r = front + k + 2; r < h; r += 1) put(tx, r, GABLE.wall, mir);
+    }
+  }
+  return { w, h, rise, dx: -(w - bw) / 2, dy: -rise, cells };
+}
+
+// The door on the gable wall, in roof-tile coordinates. Drawn where the lot's
+// path actually arrives (the layout's door tile), which on an even-width
+// building is half a tile off the ridge — so it is placed separately.
+export function gableDoor(roof, building, door) {
+  const tx = door.tx - building.tx - roof.dx;  // may be fractional (half-tile overhang)
+  const ty = roof.h - 1;
+  return [
+    { tx, ty, id: GABLE.doorFrame, mir: false },
+    { tx, ty, id: GABLE.door, mir: false },
+    { tx: tx - 1, ty, id: GABLE.doorPost, mir: false },
+    { tx: tx + 1, ty, id: GABLE.doorPost, mir: true },
+  ];
+}

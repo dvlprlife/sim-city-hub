@@ -176,6 +176,47 @@ The hub position was measured across all 9 frames of the strip (their bounding
 boxes share a centre, which *is* the rotation centre). Same method applies to any
 other animated part you need to mount on something.
 
+### Composed from tile ids — the citizens lot's gabled roof
+
+When no room rect is big enough (the lot's building is 9–15 tiles wide), build
+the structure **from individual tile ids** instead of harvesting a rect.
+`gableRoof()` in `pixelLot.js` does this for the roof that lifts off on arrival
+in `CityLotPixel`; it is a pure function returning tile cells, so it is unit
+tested (`pixelLot.test.js`), and the component paints the cells once per layout
+into an offscreen canvas with the same `putTile()`.
+
+- **The kit.** The roof tiles form a gable kit: room1's big blue hall
+  (`[39,24,7,6]`) is built from it. Each roof colour has its own 8-row band of
+  the tileset, 512 ids apart (blue `592…`, green `1104…`, orange `1616…`, red
+  `2128…`). **The bands are not interchangeable:** red matches blue piece for
+  piece, but orange's eave-diagonal ids are different pieces (they render as
+  stray posts). So the ids are hardcoded for red, and roof colour is not a
+  parameter.
+- **The pitch.** The eave diagonals fall one row per two columns. Each
+  two-column step is a 2×2 block: `2453 2454 / 2517 2518` on the back eave and
+  `2261 2262 / 2325 2326` on the front. The next step out sits two columns
+  over and one row down. The ridge is the X-lattice `2194`, capped by `919` at
+  the apex. Side eaves are `2268` with `988`/`2324` end caps, and the gable-end
+  wall below the front eave is `2327` planks. The right half mirrors the left.
+- **Three geometry gotchas.** The first two were found by measuring alpha over
+  the footprint (§8). The third passed that measurement and was caught in code
+  review.
+  1. The apex needs **one extra row above the wall line**. Without it, the wall's
+     corner tiles peek out above the back eave, just inside each flank.
+  2. The side-eave art is a **narrow strip**, so the roof must overhang far
+     enough to keep the whole flank column *outside* the walls: at least one tile
+     on an odd-width building and 1½ on an even one. A half-tile overhang left a
+     sliver of wall showing.
+  3. The eave must be **whole two-column steps, then the flank**, as on the hall.
+     That means the number of columns either side of the ridge must be **odd**.
+     An even count strands a lone half-step beside the flank, with the cap level
+     with its upper course. So the roof widens by a further tile each side when
+     it would otherwise be even: buildings 9 / 12 / 15 wide get roofs 11 / 15 /
+     19 wide. `pixelLot.test.js` asserts the step pattern directly, because
+     presence and symmetry checks cannot see this.
+- **`2264` has a transparent top.** It's where the ridge meets the front eave, so
+  paint the ridge tile under it first, or a hole shows through.
+
 ## 8. How to measure — the only method that works
 
 To find a sprite's true extents, **run the real `harvest()`/`putTile()` code in
