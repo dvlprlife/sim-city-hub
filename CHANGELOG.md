@@ -7,14 +7,22 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
 
 ## [Unreleased]
 
+- **Idle citizens in the pixel citizens lot now do different things.** Before,
+  every idle citizen farmed. Now they take turns by roster position: one farms
+  the field, the next sits at their desk, the next scrubs the floor in front of
+  the bookshelves, and so on. Each citizen keeps their activity and spot.
+  Citizens on a run still work at their desk. Housework uses a sprite the
+  setup script didn't copy before: if you set up the art pack earlier, re-run
+  `node scripts/extract-sunnyside-room.cjs <path-to-pack>`. Until then, those
+  citizens stand at rest on the same spot.
+
 - **Citizens in the pixel citizens lot now work instead of walking laps.** A
   citizen on a run works at their desk inside the building, as before. The rest
-  used to walk circles around the building. Now each one has their own spot in a
-  crop field beside the front path, where they water the crops. When a run
-  starts or ends, the citizen switches between the field and their desk.
-  Clicking a citizen opens their chat wherever they are. The field holds 16;
-  past that, the extra idle citizens wait at their desks. On a building of 8 or
-  more, pan down to see the whole field.
+  used to walk circles around the building. Now each idle citizen stays at a
+  fixed job (see the entry above), and the farmers among them water a crop field
+  beside the front path. When a run starts or ends, the citizen switches between
+  their job and their desk. Clicking a citizen opens their chat wherever they
+  are. On a building of 8 or more, pan down to see the whole field.
 
 - **The pixel citizens lot is crisp again.** It was drawn slightly blurred,
   because resizing the canvas (which happens as soon as the view opens) quietly
@@ -34,9 +42,8 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
   default is a new **top-down view of the building's lot**, drawn in the same flat
   style as the 2D town: the building sits in a fenced grassy lot with a driveway
   out to the road, trees and street lamps, and it's **roofless so you can see the
-  desks inside** — the roof lifts away as you arrive. Idle agents **tend a crop
-  field out front** (up to 16 of them) and take their desk only while a run is
-  in flight. The **`◰ pixel` toggle** switches back to the original isometric
+  desks inside** — the roof lifts away as you arrive. Idle agents **farm, sit or
+  do housework**, and take their desk only while a run is in flight. The **`◰ pixel` toggle** switches back to the original isometric
   office floor, which is unchanged.
 
 - **Optional pixel-art Buildings view.** Inside a city you can now flip the

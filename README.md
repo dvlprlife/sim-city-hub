@@ -189,7 +189,8 @@ switch between the isometric and pixel-art renderings. To enable it locally:
    restart the dev server (or rebuild). Inside a city, the Buildings view now
    defaults to the pixel-art town, with a **`◱ 2D`** toggle to switch back to the
    isometric scene. Everything under `client/public/assets/sunnyside/` stays
-   git-ignored.
+   git-ignored. When an update starts using more of the pack's sprites (the
+   CHANGELOG says so), run the same command again to copy them in.
 
 Sunnyside is under its own custom licence: commercial use is allowed and credit
 is appreciated; redistribution, reselling, and AI-training use are not. The MIT
