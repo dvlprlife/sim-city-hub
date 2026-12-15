@@ -96,12 +96,42 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
     trees.push({ x: tx * TS + TS / 2, y: ty * TS + TS, kind: (tx + ty) % 2 ? 'tree1' : 'tree2' });
   }
 
-  const farm = buildFarm({ count: items, doorTx, frontTy: by + bH, fx0, fx1 });
+  // What each citizen does when they have no live run (see assignJobs).
+  const kinds = desks.map((_, i) => JOB_CYCLE[i % JOB_CYCLE.length]);
+  const farm = buildFarm({ count: kinds.filter((k) => k === 'farm').length, doorTx, frontTy: by + bH, fx0, fx1 });
+  // Housework: scrubbing the floor in the free row between the shelves and the
+  // first desks, one spot in the aisle left of each desk column, facing right.
+  // The scrub happens at floor level about half a tile in front of the body.
+  const chores = [];
+  for (let c = 0; c < cols; c += 1) chores.push({ x: (bx + 1.5 + c * PITCH) * TS, y: (by + 3) * TS - 6, flip: false });
+  const jobs = assignJobs(kinds, desks, farm.spots, chores);
 
-  return { worldW, worldH, lotW, lotH, building, desks, addDesk, shelves, door, path, fence, trees, farm };
+  return { worldW, worldH, lotW, lotH, building, desks, addDesk, shelves, door, path, fence, trees, farm, chores, jobs };
 }
 
-// The crop field in the front yard, where citizens with no live run work. It sits
+// Idle citizens take turns by roster position: farm, sit, housework, farm, … so
+// any building with two or more shows more than one. Each job is fixed for the
+// layout, so a citizen goes back to the same place every time.
+const JOB_CYCLE = ['farm', 'sit', 'house'];
+
+// Resolve each citizen's job to a place. Farmers take field spots in order and
+// housekeepers take chore spots in order; anyone left over when those run out
+// sits at their desk instead, which always has room.
+//   farm  → { kind, x, y, flip }  feet on the soil, facing their crop
+//   house → { kind, x, y, flip }  feet on the floor in front of the shelves
+//   sit   → { kind, x, y }        x centred on their chair, y its seat line
+function assignJobs(kinds, desks, farmSpots, chores) {
+  let f = 0, h = 0;
+  return kinds.map((kind, i) => {
+    if (kind === 'farm' && f < farmSpots.length) return { kind, ...farmSpots[f++] };
+    if (kind === 'house' && h < chores.length) return { kind, ...chores[h++] };
+    // the chair is tucked in below the desk, centred on it (see the renderer)
+    return { kind: 'sit', x: desks[i].x + TS, y: desks[i].y + TS * 2.55 };
+  });
+}
+
+// The crop field in the front yard, where the idle citizens whose job is farming
+// work. It sits
 // just under the front wall, flanking the path: the side yards and the yard's
 // lower half run off-screen first. Up to 7 citizens the resting view shows the
 // whole field. From 8 the building alone is nearly as tall as the view, so the
@@ -109,9 +139,9 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
 // Keyed off the door, not the building's centre: on an even-width building the
 // door is half a tile off-centre.
 //
-// `spots[i]` is roster index i's place in the field, fixed for the layout, so a
-// citizen always returns to the same spot. A roster bigger than the field can hold
-// leaves the overflow without a spot (the renderer keeps them at their desk).
+// `spots` lists `count` places, the most visible first; assignJobs hands them to
+// the farmers in roster order. Past the field's capacity (16) the list stops
+// short and the extra farmers sit at their desks instead.
 function buildFarm({ count, doorTx, frontTy, fx0, fx1 }) {
   // Plot columns counted out from the path (u = 0 is nearest it). A grass column
   // either side of the path, and the outer edge clears the corner trees.

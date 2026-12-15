@@ -86,6 +86,7 @@ const ASSETS = [
   human('WALKING', 'base_walk_strip8.png'), human('WALKING', 'shorthair_walk_strip8.png'), human('WALKING', 'tools_walk_strip8.png'),
   human('HAMMERING', 'base_hamering_strip23.png'), human('HAMMERING', 'shorthair_hamering_strip23.png'), human('HAMMERING', 'tools_hamering_strip23.png'),
   human('WATERING', 'base_watering_strip5.png'), human('WATERING', 'shorthair_watering_strip5.png'), human('WATERING', 'tools_watering_strip5.png'),
+  human('DOING', 'base_doing_strip8.png'), human('DOING', 'shorthair_doing_strip8.png'), human('DOING', 'tools_doing_strip8.png'),
   ['plants/spr_deco_tree_01_strip4.png', 'Elements/Plants/spr_deco_tree_01_strip4.png'],
   ['plants/spr_deco_tree_02_strip4.png', 'Elements/Plants/spr_deco_tree_02_strip4.png'],
   ['other/spr_deco_windmill_strip9.png', 'Elements/Other/spr_deco_windmill_strip9.png'],

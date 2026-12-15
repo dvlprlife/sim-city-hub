@@ -126,8 +126,8 @@ describe('the crop field', () => {
 
   it.each(COUNTS)('%i citizens: distinct spots, each facing a crop it can water', (n) => {
     const { farm } = buildPixelLot(n);
-    // up to 16 everyone fits (the all-idle case); past that the overflow stays at a desk
-    expect(farm.spots.length).toBe(Math.min(n, 16));
+    // every third citizen farms (roster positions 0, 3, 6, …), up to the field's 16
+    expect(farm.spots.length).toBe(Math.min(Math.ceil(n / 3), 16));
     expect(new Set(farm.spots.map((s) => `${s.x},${s.y}`)).size).toBe(farm.spots.length);
     const cropAt = (x, y) => farm.crops.some((c) => c.x === x && c.y === y);
     const soilAt = (x, y) => farm.soil.some((s) => s.x + TS / 2 === x && Math.abs(s.y + SOIL_H * 0.9 - y) < 1e-9);
@@ -148,5 +148,68 @@ describe('the crop field', () => {
       // everyone faces the path: left of it faces right (no flip), right of it faces left
       for (const s of lot.farm.spots) expect(s.flip).toBe(s.x > pathX);
     }
+  });
+});
+
+describe('idle jobs', () => {
+  const COUNTS = Array.from({ length: 20 }, (_, n) => n);
+
+  it.each(COUNTS)('%i citizens: one job each, cycling farm / sit / house', (n) => {
+    const { jobs, farm, chores } = buildPixelLot(n);
+    expect(jobs.length).toBe(n);
+    const want = (i) => ['farm', 'sit', 'house'][i % 3];
+    let houses = 0;
+    jobs.forEach((j, i) => {
+      // housework falls back to sitting only once the chore spots run out
+      if (want(i) === 'house') expect(j.kind).toBe(houses++ < chores.length ? 'house' : 'sit');
+      else expect(j.kind).toBe(want(i));
+    });
+    // farmers take the field's spots in order
+    expect(jobs.filter((j) => j.kind === 'farm').map(({ x, y, flip }) => ({ x, y, flip }))).toEqual(farm.spots);
+    if (n >= 2) expect(new Set(jobs.map((j) => j.kind)).size).toBeGreaterThan(1);
+  });
+
+  it('sends farmers past the field and housekeepers past the chore spots to their chairs', () => {
+    const n = 52;                               // 18 farmers for 16 spots, 17 housekeepers for 4
+    const { jobs, desks, farm, chores } = buildPixelLot(n);
+    expect(farm.spots.length).toBe(16);
+    const farmers = jobs.filter((_, i) => i % 3 === 0);
+    const keepers = jobs.filter((_, i) => i % 3 === 2);
+    expect(farmers.filter((j) => j.kind === 'farm').length).toBe(16);
+    expect(keepers.filter((j) => j.kind === 'house').length).toBe(chores.length);
+    jobs.forEach((j, i) => {
+      if (j.kind === 'sit') expect(j.x).toBe(desks[i].x + TS);
+    });
+    expect(new Set(jobs.map((j) => `${j.x},${j.y}`)).size).toBe(n);
+  });
+
+  it.each(COUNTS)('%i citizens: sitters on their own chair, housekeepers on open floor', (n) => {
+    const { jobs, desks, building: b, shelves } = buildPixelLot(n);
+    const deskBoxes = desks.map((d) => ({ x0: d.x, x1: d.x + 2 * TS, y0: d.y, y1: d.y + 3 * TS })); // desk + chair
+    const seen = new Set();
+    jobs.forEach((j, i) => {
+      const key = `${j.x},${j.y}`;
+      expect(seen.has(key), `job ${i} shares a spot`).toBe(false);
+      seen.add(key);
+      if (j.kind === 'sit') {
+        // centred on the chair (drawn at d.x + TS/2, one tile wide), on its seat
+        expect(j.x).toBe(desks[i].x + TS);
+        expect(j.y).toBeGreaterThan(desks[i].y + 2 * TS);
+        expect(j.y).toBeLessThan(desks[i].y + 3 * TS);
+      }
+      if (j.kind === 'house') {
+        // inside the walls, in the row between the shelves and the first desks
+        expect(j.x - TS / 2).toBeGreaterThanOrEqual(b.inX);
+        expect(j.x + TS / 2).toBeLessThanOrEqual(b.inX + b.inW);
+        expect(j.y).toBeGreaterThan(shelves[0].y + TS);
+        expect(j.y).toBeLessThanOrEqual(b.inY + 2 * TS);
+        // in an aisle: the body (about a tile wide) never lines up over a desk
+        // column, so it stays clear of the desks whichever row they're in
+        const body = { x0: j.x - TS / 2, x1: j.x + TS / 2 };
+        for (const d of deskBoxes) {
+          expect(body.x0 < d.x1 && d.x0 < body.x1, `housekeeper ${i} over a desk column`).toBe(false);
+        }
+      }
+    });
   });
 });

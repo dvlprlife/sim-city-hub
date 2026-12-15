@@ -5,9 +5,10 @@ import { buildPixelLot, gableRoof, gableDoor, TS, SOIL_H } from '../map/pixelLot
 // from the Sunnyside spritesheets, the citizens-view counterpart to
 // CityBuildingsPixel. The building is ROOFLESS so you see the desks inside; a
 // gabled roof is painted on arrival and lifts away, the reveal a top-down game
-// does when you step indoors. Everyone is at work: citizens with a live run at
-// their desk inside (hammering), idle ones each at a fixed spot in the crop field
-// out front (watering). Where each one stands is decided in placeOf().
+// does when you step indoors. Everyone is busy: citizens with a live run work at
+// their desk (hammering); idle ones take turns between watering the crop field out
+// front, sitting at their desk, and scrubbing the floor. Where each one is gets
+// decided in placeOf().
 //
 // Same prop contract as CityInterior (see CLAUDE.md): { cityId, people,
 // onSelectPerson } plus optional `city`, `selectedPersonId`, `personCounts`,
@@ -51,6 +52,9 @@ const manifest = {
   wat_base: `${BASE}/human/WATERING/base_watering_strip5.png`,
   wat_hair: `${BASE}/human/WATERING/shorthair_watering_strip5.png`,
   wat_tools: `${BASE}/human/WATERING/tools_watering_strip5.png`,
+  doing_base: `${BASE}/human/DOING/base_doing_strip8.png`,
+  doing_hair: `${BASE}/human/DOING/shorthair_doing_strip8.png`,
+  doing_tools: `${BASE}/human/DOING/tools_doing_strip8.png`,
   soil: `${BASE}/crops/soil_00.png`,
   wheat: `${BASE}/crops/wheat_05.png`,
   cabbage: `${BASE}/crops/cabbage_05.png`,
@@ -60,7 +64,8 @@ const manifest = {
   tree2: `${BASE}/plants/spr_deco_tree_02_strip4.png`,
 };
 const CH = { w: 96, h: 64 };
-const STATE = { idle: 9, ham: 23, wat: 5 };
+const STATE = { idle: 9, ham: 23, wat: 5, doing: 8 };
+const SEAT_CUT = 34;                         // art rows of the resting pose kept when seated
 // citizen()'s `y` sits 63 world px BELOW the drawn feet (art row 38 of the frame,
 // lifted by its 4*S foot offset); add this to stand a sprite's feet on a point.
 const FEET = (CH.h - 39) * S - 4 * S;
@@ -281,13 +286,35 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
     function drawSoil() {
       for (const s of layout.farm.soil) X.drawImage(IMG.soil, s.x, s.y, TS, SOIL_H);
     }
-    // Who stands where. A live run puts a citizen at their desk; otherwise they
-    // work their spot in the field. A roster too big for the field keeps the
-    // overflow at their desks, idling.
+    // Who is where. A live run puts a citizen at their desk, working. Otherwise
+    // they do their layout job (pixelLot's assignJobs): farm the field, scrub the
+    // floor, or sit at their desk. Housework needs the DOING strip, which older
+    // asset installs lack (re-run the extract script); without it they stand at
+    // rest on the same spot.
     function placeOf(p, i, isRunning) {
       if (isRunning) return { where: 'desk', state: 'ham' };
-      const spot = layout.farm.spots[i];
-      return spot ? { where: 'field', state: 'wat', spot } : { where: 'desk', state: 'idle' };
+      const job = layout.jobs[i];
+      // the roster prop runs a frame ahead of the layout rebuild for a new citizen
+      if (!job) return { where: 'desk', state: 'idle' };
+      if (job.kind === 'farm') return { where: 'field', state: 'wat', spot: job };
+      if (job.kind === 'house') return { where: 'floor', state: IMG.doing_base?.naturalWidth ? 'doing' : 'idle', spot: job };
+      return { where: 'chair', state: 'idle', spot: job };
+    }
+    // The pack has no sitting animation, so a seated citizen is the resting pose
+    // with the legs trimmed off (art rows SEAT_CUT and below), set on the seat.
+    function seated(t, x, seatY, flip, name, counts) {
+      const f = anim(STATE.idle, 6, t);
+      const dw = CH.w * S, top = seatY - SEAT_CUT * S;
+      for (const part of ['base', 'hair', 'tools']) {
+        const img = IMG[`idle_${part}`]; if (!img || !img.width) continue;
+        X.save(); X.translate(x, 0); if (flip) X.scale(-1, 1);
+        X.drawImage(img, f * CH.w, 0, CH.w, SEAT_CUT, -dw / 2, top, dw, SEAT_CUT * S); X.restore();
+      }
+      if (name) label(name, x, top + HEAD_ART_Y * S - LABEL_GAP, counts);
+    }
+    function ring(x, y) {
+      X.save(); X.strokeStyle = '#43c6ff'; X.lineWidth = 3;
+      X.beginPath(); X.ellipse(x, y, 26, 12, 0, 0, Math.PI * 2); X.stroke(); X.restore();
     }
     function drawRoof(alpha, lift) {
       if (!roof) return;
@@ -320,11 +347,22 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
         if (at.where === 'desk') {
           const fps = at.state === 'ham' ? 14 : 8;
           citizen(at.state, t + i * 0.37, d.x + TS, d.y + TS * 2.9, true, fps, p.name, counts[p.id]);
+        } else if (at.where === 'chair') {
+          seated(t + i * 0.37, at.spot.x, at.spot.y, true, p.name, counts[p.id]);
+          hitRects.push({ id: p.id, x: at.spot.x - 30, y: at.spot.y - 54, w: 60, h: 66, live: true });
         }
         if (p.id === sel) {
           X.save(); X.strokeStyle = '#43c6ff'; X.lineWidth = 3;
           X.strokeRect(d.x - 4, d.y - 4, TS + 8, TS + 8); X.restore();
         }
+      });
+      // housework: scrubbing the floor in front of the shelves
+      list.forEach((p, i) => {
+        const at = places[i]; if (at.where !== 'floor') return;
+        const s = at.spot;
+        if (p.id === sel) ring(s.x, s.y);
+        citizen(at.state, t + i * 0.41, s.x, s.y + FEET, s.flip, 7, p.name, counts[p.id]);
+        hitRects.push({ id: p.id, x: s.x - 30, y: s.y - 66, w: 60, h: 78, live: true });
       });
       if (canAdd) {
         const a = layout.addDesk;
@@ -350,10 +388,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
           continue;
         }
         const { p, i } = f, s = places[i].spot;
-        if (p.id === sel) {
-          X.save(); X.strokeStyle = '#43c6ff'; X.lineWidth = 3;
-          X.beginPath(); X.ellipse(s.x, s.y, 26, 12, 0, 0, Math.PI * 2); X.stroke(); X.restore();
-        }
+        if (p.id === sel) ring(s.x, s.y);
         // staggered phase so the field doesn't water in unison
         citizen('wat', t + i * 0.53, s.x, s.y + FEET, s.flip, 6, p.name, counts[p.id]);
         hitRects.push({ id: p.id, x: s.x - 30, y: s.y - 66, w: 60, h: 78, live: true });
@@ -368,13 +403,14 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       window.__lotReady = true;
       window.__lotRoof = roofT;
       // debug hook for the headless verifier: where each citizen is, in world px
-      // (feet), plus the camera to turn that into a screen point for a real click
+      // (their feet, or a sitter's seat line), plus the camera to turn that into a
+      // screen point for a real click.
       // The roster prop updates a beat before the layout rebuilds (that waits for
       // an effect), so a just-added citizen can briefly have no desk: skip them
       // rather than throw, which would end the animation loop for good.
       window.__lotPlaces = list.flatMap((p, i) => {
         const at = places[i], d = layout.desks[i];
-        const pt = at.where === 'field' ? at.spot : d && { x: d.x + TS, y: d.y + TS * 2.9 - FEET };
+        const pt = at.spot || (d && { x: d.x + TS, y: d.y + TS * 2.9 - FEET });
         return pt ? [{ id: p.id, where: at.where, state: at.state, x: Math.round(pt.x), y: Math.round(pt.y) }] : [];
       });
       window.__lotCam = { ...cam };
@@ -424,7 +460,10 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       const wasDrag = drag.moved; drag = null;
       if (wasDrag) return;
       const w = toWorld(e);
-      const hit = hitRects.find((r) => w.x >= r.x && w.x <= r.x + r.w && w.y >= r.y && w.y <= r.y + r.h);
+      // A citizen drawn this frame (live) wins over the fixed desk areas: a
+      // housekeeper stands just above a desk whose area reaches up behind them.
+      const inside = (r) => w.x >= r.x && w.x <= r.x + r.w && w.y >= r.y && w.y <= r.y + r.h;
+      const hit = hitRects.find((r) => r.live && inside(r)) || hitRects.find(inside);
       if (hit) { propsRef.current.onSelectPerson?.(hit.id); return; }
       if (addRect && w.x >= addRect.x && w.x <= addRect.x + addRect.w && w.y >= addRect.y && w.y <= addRect.y + addRect.h) {
         propsRef.current.onAddPerson?.();
@@ -482,8 +521,8 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       <h2 className="view-title">{city?.name || cityId} — Citizens</h2>
       <p className="view-sub">
         Click an agent to chat, or the empty desk to add one · agents on a run work
-        at their desks, the rest tend the field · drag to pan · scroll to zoom ·
-        pixel-art preview.
+        at their desks, the rest farm, sit or do housework · drag to pan · scroll to
+        zoom · pixel-art preview.
       </p>
       {/* Reuses the pixel Buildings view's stage + canvas styling so both
           pixel views size, scale and night-tint identically. */}
