@@ -65,8 +65,8 @@ const STATE = { idle: 9, ham: 23, wat: 5 };
 // lifted by its 4*S foot offset); add this to stand a sprite's feet on a point.
 const FEET = (CH.h - 39) * S - 4 * S;
 const CROP_ART = { wheat: [13, 13], cabbage: [12, 11], pumpkin: [12, 14], sunflower: [13, 16] };
-// The character occupies only art rows 23..38 of its 64px frame — measured across
-// every walk frame — so the frame's top edge sits ~23 art px ABOVE the head. A
+// The character occupies only art rows 23..38 of its 64px frame (measured in the
+// hammering and watering strips), so the frame's top edge sits ~23 art px ABOVE the head. A
 // name placed relative to the frame therefore floats well clear of the sprite;
 // these anchor it to the head instead.
 const HEAD_ART_Y = 23;                       // first opaque row in a human strip
@@ -199,7 +199,7 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
         X.fillStyle = running > 0 ? '#ff6b6b' : '#ffd166'; X.fillText(badge, cx + X.measureText(text).width / 2, topY + 10);
       } else { X.fillStyle = '#eaf3ea'; X.fillText(text, cx, topY + 10); }
     }
-    // `y` is the citizen's FEET. The name sits just above the HEAD — the frame is
+    // `y` is FEET px below the drawn feet (see FEET). The name sits just above the HEAD — the frame is
     // much taller than the art, so anchoring to the frame leaves it floating.
     function citizen(state, t, x, y, flip, fps, name, counts) {
       const f = anim(STATE[state], fps, t);
@@ -369,10 +369,13 @@ export default function CityLotPixel({ cityId, city, people, selectedPersonId, o
       window.__lotRoof = roofT;
       // debug hook for the headless verifier: where each citizen is, in world px
       // (feet), plus the camera to turn that into a screen point for a real click
-      window.__lotPlaces = list.map((p, i) => {
+      // The roster prop updates a beat before the layout rebuilds (that waits for
+      // an effect), so a just-added citizen can briefly have no desk: skip them
+      // rather than throw, which would end the animation loop for good.
+      window.__lotPlaces = list.flatMap((p, i) => {
         const at = places[i], d = layout.desks[i];
-        const pt = at.where === 'field' ? at.spot : { x: d.x + TS, y: d.y + TS * 2.9 - FEET };
-        return { id: p.id, where: at.where, state: at.state, x: Math.round(pt.x), y: Math.round(pt.y) };
+        const pt = at.where === 'field' ? at.spot : d && { x: d.x + TS, y: d.y + TS * 2.9 - FEET };
+        return pt ? [{ id: p.id, where: at.where, state: at.state, x: Math.round(pt.x), y: Math.round(pt.y) }] : [];
       });
       window.__lotCam = { ...cam };
     }

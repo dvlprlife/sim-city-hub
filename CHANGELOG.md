@@ -11,8 +11,10 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
   citizen on a run works at their desk inside the building, as before. The rest
   used to walk circles around the building. Now each one has their own spot in a
   crop field beside the front path, where they water the crops. When a run
-  starts or ends, the citizen moves between the field and their desk. Clicking a
-  citizen opens their chat wherever they are.
+  starts or ends, the citizen switches between the field and their desk.
+  Clicking a citizen opens their chat wherever they are. The field holds 16;
+  past that, the extra idle citizens wait at their desks. On a building of 8 or
+  more, pan down to see the whole field.
 
 - **The pixel citizens lot is crisp again.** It was drawn slightly blurred,
   because resizing the canvas (which happens as soon as the view opens) quietly
@@ -33,9 +35,9 @@ release time (see [`agents/RELEASE.md`](agents/RELEASE.md)).
   style as the 2D town: the building sits in a fenced grassy lot with a driveway
   out to the road, trees and street lamps, and it's **roofless so you can see the
   desks inside** — the roof lifts away as you arrive. Idle agents **tend a crop
-  field out front** and take their desk only while a run is in flight. The
-  **`◰ pixel` toggle** switches back to the
-  original isometric office floor, which is unchanged.
+  field out front** (up to 16 of them) and take their desk only while a run is
+  in flight. The **`◰ pixel` toggle** switches back to the original isometric
+  office floor, which is unchanged.
 
 - **Optional pixel-art Buildings view.** Inside a city you can now flip the
   Buildings view between the isometric scene and a top-down **pixel-art town**

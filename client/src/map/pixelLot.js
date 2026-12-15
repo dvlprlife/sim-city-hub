@@ -102,10 +102,12 @@ export function buildPixelLot(count, { perRow = 4 } = {}) {
 }
 
 // The crop field in the front yard, where citizens with no live run work. It sits
-// just under the front wall, flanking the path, because that is the part of the
-// yard the resting view always shows (the side yards and the yard's lower half
-// run off-screen on the bigger buildings). Keyed off the door, not the building's
-// centre: on an even-width building the door is half a tile off-centre.
+// just under the front wall, flanking the path: the side yards and the yard's
+// lower half run off-screen first. Up to 7 citizens the resting view shows the
+// whole field. From 8 the building alone is nearly as tall as the view, so the
+// lower working rows (from 12, all of them) sit below the frame and need a pan.
+// Keyed off the door, not the building's centre: on an even-width building the
+// door is half a tile off-centre.
 //
 // `spots[i]` is roster index i's place in the field, fixed for the layout, so a
 // citizen always returns to the same spot. A roster bigger than the field can hold
